@@ -141,19 +141,34 @@ fn capture_error(context: &str, error: impl std::fmt::Display) -> CaptureError {
     }
 }
 
-/// Opens one adapter and installs the game-port filter on it.
-fn open(device: Device, filter: &str) -> std::result::Result<Capture<Active>, String> {
-    let mut capture = Capture::from_device(device)
+/// Activates one adapter. `buffer_size` of 0 leaves libpcap's own default.
+fn activate(device: Device, buffer_size: i32) -> std::result::Result<Capture<Active>, String> {
+    let mut inactive = Capture::from_device(device)
         .map_err(|e| format!("opening it: {e}"))?
         // Without immediate mode libpcap batches frames, which stalls the
         // decoder during a login.
         .immediate_mode(true)
         // Bounded reads are what let the packet loop observe its stop flag.
         .timeout(READ_TIMEOUT_MS)
-        .snaplen(SNAPLEN)
-        .buffer_size(BUFFER_SIZE)
-        .open()
-        .map_err(|e| format!("opening it: {e}"))?;
+        .snaplen(SNAPLEN);
+    if buffer_size > 0 {
+        inactive = inactive.buffer_size(buffer_size);
+    }
+    inactive.open().map_err(|e| format!("opening it: {e}"))
+}
+
+/// Opens one adapter, with the game-port filter installed.
+fn open(device: Device, filter: &str) -> std::result::Result<Capture<Active>, String> {
+    let name = device.name.clone();
+    let mut capture = match activate(device, BUFFER_SIZE) {
+        Ok(capture) => capture,
+        // The kernel buffer size is the one setting a driver may refuse (some
+        // Npcap versions want administrator rights for it). A smaller buffer
+        // only costs headroom during a login's burst, so try again without it
+        // rather than losing the adapter.
+        Err(first) => activate(Device::from(name.as_str()), 0)
+            .map_err(|second| format!("{first}; without it, {second}"))?,
+    };
 
     capture
         .filter(filter, true)

@@ -76,10 +76,16 @@ jobs:
       - name: Build the capture pack
         run: cargo xtask pack
       - run: pnpm --filter @moongazer/desktop run build
+      # `tauri/custom-protocol` is not optional: tauri-build's `is_dev()` is
+      # `true` whenever the tauri crate is compiled without it, so a plain
+      # `cargo build` produces a *dev* app that ignores the embedded frontend
+      # and loads `devUrl` (http://localhost:5173) at run time. With no dev
+      # server on the machine that is a white window and ERR_CONNECTION_REFUSED.
+      # `tauri build` adds this feature itself; calling cargo directly does not.
       # No --locked: Cargo.lock predates the pcap dependency, and this build
       # is the only one that resolves it.
       - name: Build the exe with the Npcap backend
-        run: cargo build --release -p moongazer --features pcap
+        run: cargo build --release -p moongazer --features pcap,tauri/custom-protocol
       - name: Package the portable zip
         run: |
           mkdir -p portable/Moongazer

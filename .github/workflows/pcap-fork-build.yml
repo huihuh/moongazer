@@ -78,8 +78,12 @@ jobs:
           cp target/release/moongazer.exe portable/Moongazer/
           printf 'This file makes Moongazer portable: its settings, data, logs and webview data stay in the app-data folder next to it.\r\n' \
             > portable/Moongazer/portable
-          powershell -NoProfile -Command \
-            "Compress-Archive -Path portable/Moongazer -DestinationPath Moongazer_0.5.2_x64-portable.zip -Force"
+          # 7-Zip, not Compress-Archive: the latter writes backslashes as the
+          # separators in the entry names, which not every unzipper reads.
+          cd portable
+          "/c/Program Files/7-Zip/7z.exe" a -tzip -mx=9 \
+            ../Moongazer_0.5.2_x64-portable.zip ./Moongazer
+          cd ..
           ls -l Moongazer_0.5.2_x64-portable.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

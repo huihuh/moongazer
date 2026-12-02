@@ -6,8 +6,8 @@
 #
 # Manual only: it is not upstream's release workflow, it builds without the
 # signing key, and it links Npcap's SDK, which upstream's CI does not need.
-# The steps mirror `cargo xtask dist --no-sign` up to the exe, minus the
-# capture pack and the NSIS installer.
+# The steps mirror `cargo xtask dist --no-sign` up to the exe: the capture pack
+# is built in, the NSIS installer is not.
 
 name: Npcap fork build
 
@@ -67,6 +67,14 @@ jobs:
       # `cargo xtask dist` runs the same three generators.
       - name: Generate the game data and the notices
         run: cargo xtask gen-data
+      # Writes apps/desktop/src-tauri/capture-pack, which build.rs compiles into
+      # the exe. Without it the app starts but auto sync is dead:
+      # "this build has no capture pack" / PackUnavailable.
+      # It downloads AnimeGameData's tables at the commit in
+      # tools/datagen/sources.json and reads upstream's keys from Cargo's
+      # checkout of teyvatme-core, so it runs after the lock is resolved.
+      - name: Build the capture pack
+        run: cargo xtask pack
       - run: pnpm --filter @moongazer/desktop run build
       # No --locked: Cargo.lock predates the pcap dependency, and this build
       # is the only one that resolves it.

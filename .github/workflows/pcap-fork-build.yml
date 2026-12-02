@@ -57,12 +57,16 @@ jobs:
           echo "LIB=$GITHUB_WORKSPACE/npcap-sdk/Lib/x64;${LIB}" >> "$GITHUB_ENV"
           ls npcap-sdk/Lib/x64
       - run: pnpm install --frozen-lockfile
-      # The frontend imports apps/desktop/src/generated, which is git-ignored
-      # and written by these; `cargo xtask dist` runs them too.
-      - name: Generate the game data tables
-        run: node tools/datagen/src/main.ts
-      - name: Generate the UI font
-        run: node tools/datagen/src/font.ts
+      # Cargo.lock predates the pcap dependency, and every later command runs
+      # with --locked. Resolving here adds pcap and leaves the rest of the
+      # graph at the locked versions.
+      - name: Add the pcap dependency to Cargo.lock
+        run: cargo metadata --format-version 1 > /dev/null
+      # Writes apps/desktop/src/generated, which is git-ignored: the game data
+      # tables, the UI font's faces, and the notices the About page imports.
+      # `cargo xtask dist` runs the same three generators.
+      - name: Generate the game data and the notices
+        run: cargo xtask gen-data
       - run: pnpm --filter @moongazer/desktop run build
       # No --locked: Cargo.lock predates the pcap dependency, and this build
       # is the only one that resolves it.

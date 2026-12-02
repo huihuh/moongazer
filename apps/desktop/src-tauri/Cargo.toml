@@ -47,7 +47,14 @@ tracing-subscriber.workspace = true
 # Unpacks the portable zip on update; reading Deflated entries is enough.
 zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 
+[features]
+# Capture through Npcap instead of pktmon, for Windows installs without
+# pktmon. Off by default: linking it on Windows needs the Npcap SDK
+# (`Lib/x64` on `LIB`), which a developer without Npcap does not have.
+pcap = ["dep:pcap"]
+
 [target.'cfg(windows)'.dependencies]
+pcap = { workspace = true, optional = true }
 pktmon.workspace = true
 socket2.workspace = true
 webview2-com.workspace = true

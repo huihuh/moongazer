@@ -11,6 +11,10 @@
 mod dedupe;
 #[cfg(windows)]
 mod pktmon_backend;
+/// Npcap capture, for machines whose Windows install has no pktmon at all.
+/// Built only with `--features pcap`, which needs the Npcap SDK to link.
+#[cfg(all(windows, feature = "pcap"))]
+mod pcap_backend;
 #[cfg(windows)]
 mod raw_backend;
 
@@ -156,6 +160,22 @@ pub fn create_capture(
     narrow: bool,
     etw: bool,
 ) -> Result<Box<dyn CaptureBackend>> {
+    // Npcap is an NDIS filter driver: it sees frames as the adapter got them,
+    // before the stack merges datagrams, and needs nothing from the Windows
+    // install. A machine whose install has no pktmon therefore works with it,
+    // so when it is compiled in it is tried first, whatever mode was asked
+    // for. `new` fails only when no adapter can be opened.
+    #[cfg(feature = "pcap")]
+    {
+        match pcap_backend::PcapBackend::new() {
+            Ok(backend) => {
+                tracing::info!("capturing through Npcap");
+                return Ok(Box::new(backend));
+            }
+            Err(e) => tracing::warn!("Npcap capture unavailable, falling back: {e}"),
+        }
+    }
+
     if compatible && etw {
         Ok(Box::new(pktmon_backend::PktmonBackend::new(true, false)?))
     } else if compatible {

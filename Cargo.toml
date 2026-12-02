@@ -24,6 +24,10 @@ log = { version = "0.4.35", features = ["max_level_info", "release_max_level_inf
 # repository and tag as its decoding crates (see those). Without `tokio`:
 # capture runs on plain threads here.
 pktmon = { git = "https://github.com/tawan475/teyvat.me-capture", tag = "v1.18.7" }
+# Npcap's libpcap, for the capture backend of machines with no pktmon. Not a
+# default feature: linking it needs the Npcap SDK (see
+# `apps/desktop/src-tauri/Cargo.toml`).
+pcap = "2.3"
 # No default features: they add a statement cache and a WebAssembly VFS.
 # `fallible_uint` stores u64 values, failing on any above i64::MAX.
 rusqlite = { version = "0.43", default-features = false, features = ["bundled", "fallible_uint"] }

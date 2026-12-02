@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Capybara_sea
+
+# Builds a portable Windows exe with the Npcap capture backend compiled in
+# (`--features pcap`), for machines whose Windows install has no pktmon.
+#
+# Manual only: it is not upstream's release workflow, it builds without the
+# signing key, and it links Npcap's SDK, which upstream's CI does not need.
+# The steps mirror `cargo xtask dist --no-sign` up to the exe, minus the
+# capture pack and the NSIS installer.
+
+name: Npcap fork build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Pins the toolchain the way release.yml does; rust-toolchain.toml itself
+  # says "stable" so rustup would install a second one.
+  RUSTUP_TOOLCHAIN: "1.100.0"
+  RUSTUP_AUTO_INSTALL: "0"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      # wpcap.lib and Packet.lib are what the pcap crate links against;
+      # wpcap.dll itself is installed with Npcap on the target machine.
+      - name: Install the Npcap SDK
+        run: |
+          curl -sSL -o npcap-sdk.zip https://npcap.com/dist/npcap-sdk-1.13.zip
+          powershell -NoProfile -Command \
+            "Expand-Archive -Path npcap-sdk.zip -DestinationPath npcap-sdk -Force"
+          echo "LIB=$GITHUB_WORKSPACE/npcap-sdk/Lib/x64;${LIB}" >> "$GITHUB_ENV"
+          ls npcap-sdk/Lib/x64
+      - run: pnpm install --frozen-lockfile
+      # The frontend imports apps/desktop/src/generated, which is git-ignored
+      # and written by these; `cargo xtask dist` runs them too.
+      - name: Generate the game data tables
+        run: node tools/datagen/src/main.ts
+      - name: Generate the UI font
+        run: node tools/datagen/src/font.ts
+      - run: pnpm --filter @moongazer/desktop run build
+      # No --locked: Cargo.lock predates the pcap dependency, and this build
+      # is the only one that resolves it.
+      - name: Build the exe with the Npcap backend
+        run: cargo build --release -p moongazer --features pcap
+      - name: Package the portable zip
+        run: |
+          mkdir -p portable/Moongazer
+          cp target/release/moongazer.exe portable/Moongazer/
+          printf 'This file makes Moongazer portable: its settings, data, logs and webview data stay in the app-data folder next to it.\r\n' \
+            > portable/Moongazer/portable
+          powershell -NoProfile -Command \
+            "Compress-Archive -Path portable/Moongazer -DestinationPath Moongazer_0.5.2_x64-portable.zip -Force"
+          ls -l Moongazer_0.5.2_x64-portable.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: moongazer-npcap-portable
+          path: |
+            target/release/moongazer.exe
+            Moongazer_0.5.2_x64-portable.zip
+          if-no-files-found: error
+          retention-days: 7

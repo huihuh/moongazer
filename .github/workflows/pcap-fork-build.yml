@@ -13,6 +13,10 @@ name: Npcap fork build
 
 on:
   workflow_dispatch:
+  # The branch only: `workflow_dispatch` needs the file on the default branch,
+  # and this fork's main must stay upstream's.
+  push:
+    branches: [feat/pcap-backend]
 
 permissions:
   contents: read
